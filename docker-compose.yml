@@ -1,0 +1,222 @@
+version: '3.8'
+
+networks:
+  flowhrs-net:
+    driver: bridge
+
+volumes:
+  pgdata-employees:
+  pgdata-leaves:
+  pgdata-expenses:
+  pgdata-notifs:
+  redis-data:
+
+services:
+
+  postgres-employees:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: hr_employees
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata-employees:/var/lib/postgresql/data
+    networks:
+      - flowhrs-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d hr_employees"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-leaves:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: hr_leaves
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata-leaves:/var/lib/postgresql/data
+    networks:
+      - flowhrs-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d hr_leaves"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-expenses:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: hr_expenses
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata-expenses:/var/lib/postgresql/data
+    networks:
+      - flowhrs-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d hr_expenses"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-notifs:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: hr_notifs
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5436:5432"
+    volumes:
+      - pgdata-notifs:/var/lib/postgresql/data
+    networks:
+      - flowhrs-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d hr_notifs"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - flowhrs-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  service-registry:
+    build:
+      context: .
+      dockerfile: service-registry/Dockerfile
+    ports:
+      - "8761:8761"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    networks:
+      - flowhrs-net
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - service-registry
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      EUREKA_SERVER_URL: http://service-registry:8761/eureka
+      JWT_SECRET: ${JWT_SECRET}
+    networks:
+      - flowhrs-net
+
+  employee-service:
+    build:
+      context: .
+      dockerfile: employee-service/Dockerfile
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres-employees:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      service-registry:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://postgres-employees:5432/hr_employees
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      EUREKA_SERVER_URL: http://service-registry:8761/eureka
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    networks:
+      - flowhrs-net
+
+  leave-service:
+    build:
+      context: .
+      dockerfile: leave-service/Dockerfile
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres-leaves:
+        condition: service_healthy
+      service-registry:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://postgres-leaves:5432/hr_leaves
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_SERVER_URL: http://service-registry:8761/eureka
+    networks:
+      - flowhrs-net
+
+  expense-service:
+    build:
+      context: .
+      dockerfile: expense-service/Dockerfile
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres-expenses:
+        condition: service_healthy
+      service-registry:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://postgres-expenses:5432/hr_expenses
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_SERVER_URL: http://service-registry:8761/eureka
+    networks:
+      - flowhrs-net
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres-notifs:
+        condition: service_healthy
+      service-registry:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://postgres-notifs:5432/hr_notifs
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_SERVER_URL: http://service-registry:8761/eureka
+    networks:
+      - flowhrs-net
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "4200:4200"
+    depends_on:
+      - api-gateway
+    networks:
+      - flowhrs-net

@@ -1,0 +1,2 @@
+rootProject.name = 'flowhrs'
+include 'api-gateway', 'service-registry', 'employee-service', 'leave-service', 'expense-service', 'notification-service'
