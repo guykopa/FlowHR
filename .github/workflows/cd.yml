@@ -1,0 +1,97 @@
+name: CD
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
+
+      - name: Check cluster connectivity
+        id: cluster_check
+        run: |
+          if kubectl cluster-info > /dev/null 2>&1; then
+            echo "reachable=true" >> $GITHUB_OUTPUT
+          else
+            echo "reachable=false" >> $GITHUB_OUTPUT
+            echo "::warning::Kubernetes cluster is not reachable — deployment steps will be skipped."
+          fi
+
+      # ── Secrets ─────────────────────────────────────────────────────────────
+      # Secrets are never stored in the repo. They are injected here from
+      # GitHub Actions repository secrets and applied with --dry-run so the
+      # operation is idempotent (create or update).
+
+      - name: Apply secret — api-gateway
+        if: steps.cluster_check.outputs.reachable == 'true'
+        run: |
+          kubectl create secret generic api-gateway-secret \
+            --from-literal=JWT_SECRET="${{ secrets.JWT_SECRET }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply secret — employee-service
+        if: steps.cluster_check.outputs.reachable == 'true'
+        run: |
+          kubectl create secret generic employee-service-secret \
+            --from-literal=DB_URL="${{ secrets.EMPLOYEE_DB_URL }}" \
+            --from-literal=DB_USERNAME="${{ secrets.DB_USERNAME }}" \
+            --from-literal=DB_PASSWORD="${{ secrets.DB_PASSWORD }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply secret — leave-service
+        if: steps.cluster_check.outputs.reachable == 'true'
+        run: |
+          kubectl create secret generic leave-service-secret \
+            --from-literal=DB_URL="${{ secrets.LEAVE_DB_URL }}" \
+            --from-literal=DB_USERNAME="${{ secrets.DB_USERNAME }}" \
+            --from-literal=DB_PASSWORD="${{ secrets.DB_PASSWORD }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply secret — expense-service
+        if: steps.cluster_check.outputs.reachable == 'true'
+        run: |
+          kubectl create secret generic expense-service-secret \
+            --from-literal=DB_URL="${{ secrets.EXPENSE_DB_URL }}" \
+            --from-literal=DB_USERNAME="${{ secrets.DB_USERNAME }}" \
+            --from-literal=DB_PASSWORD="${{ secrets.DB_PASSWORD }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply secret — notification-service
+        if: steps.cluster_check.outputs.reachable == 'true'
+        run: |
+          kubectl create secret generic notification-service-secret \
+            --from-literal=DB_URL="${{ secrets.NOTIF_DB_URL }}" \
+            --from-literal=DB_USERNAME="${{ secrets.DB_USERNAME }}" \
+            --from-literal=DB_PASSWORD="${{ secrets.DB_PASSWORD }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      # ── Manifests (no secret.yaml committed) ────────────────────────────────
+      - name: Apply Kubernetes manifests
+        if: steps.cluster_check.outputs.reachable == 'true'
+        run: |
+          kubectl apply -f k8s/sealed-secrets/controller.yaml
+          find k8s/ -name '*.yaml' ! -name 'secret.yaml' | xargs kubectl apply -f
+
+      # ── Rollout ──────────────────────────────────────────────────────────────
+      - name: Wait for rollouts
+        if: steps.cluster_check.outputs.reachable == 'true'
+        run: |
+          kubectl rollout status deployment/api-gateway
+          kubectl rollout status deployment/employee-service
+          kubectl rollout status deployment/leave-service
+          kubectl rollout status deployment/expense-service
+          kubectl rollout status deployment/notification-service

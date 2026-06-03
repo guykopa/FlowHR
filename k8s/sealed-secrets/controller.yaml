@@ -1,0 +1,23 @@
+# Sealed Secrets controller — https://github.com/bitnami-labs/sealed-secrets
+# Allows encrypting K8s Secrets with kubeseal so they can be committed to git.
+# The controller holds the private key; only it can decrypt SealedSecrets.
+#
+# To upgrade: replace the version tag below and re-apply.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sealed-secrets
+---
+# Install via Helm (recommended) or apply the official release manifest:
+#
+#   helm repo add sealed-secrets https://bitnami-labs.github.io/sealed-secrets
+#   helm install sealed-secrets sealed-secrets/sealed-secrets \
+#     --namespace sealed-secrets --create-namespace \
+#     --version 2.16.1
+#
+# One-shot manifest install (no Helm):
+#   kubectl apply -f https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.26.3/controller.yaml
+#
+# This file is a placeholder — replace with the actual manifest or use Helm.
+# See scripts/seal-secrets.sh for sealing workflow.

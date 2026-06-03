@@ -1,0 +1,50 @@
+# Gradle
+.gradle/
+build/
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.eclipse/
+.classpath
+.project
+.settings/
+
+# Java
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+target/
+
+# Angular / Node
+node_modules/
+dist/
+.angular/
+.npm/
+
+# Logs
+*.log
+logs/
+
+# Environment / Secrets
+.env
+.env.local
+.env.*.local
+k8s/**/secret.yaml
+!k8s/**/sealed-secret.yaml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp / Editor swap files
+*.tmp
+*.swp
+*.swo
+*~
+CLAUDE.md
+Architecture.md

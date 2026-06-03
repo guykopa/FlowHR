@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI"
+             typeLanguage="http://www.w3.org/2001/XMLSchema"
+             expressionLanguage="http://www.w3.org/1999/XPath"
+             targetNamespace="http://www.flowable.org/processdef">
+
+    <process id="leave-approval-process" name="Leave Approval Process" isExecutable="true">
+
+        <!-- Start -->
+        <startEvent id="start" name="Leave Request Submitted"/>
+
+        <sequenceFlow id="flow1" sourceRef="start" targetRef="checkBalance"/>
+
+        <!-- Service Task: Balance Check -->
+        <serviceTask id="checkBalance"
+                     name="Check Balance"
+                     flowable:delegateExpression="${balanceCheckDelegate}"/>
+
+        <sequenceFlow id="flow2" sourceRef="checkBalance" targetRef="balanceSufficient"/>
+
+        <!-- Gateway: Is balance sufficient? -->
+        <exclusiveGateway id="balanceSufficient" name="Balance Sufficient?"/>
+
+        <sequenceFlow id="flowBalanceOk" sourceRef="balanceSufficient" targetRef="managerApproval">
+            <conditionExpression xsi:type="tFormalExpression">${balanceOk == true}</conditionExpression>
+        </sequenceFlow>
+
+        <sequenceFlow id="flowBalanceNok" sourceRef="balanceSufficient" targetRef="rejectedEnd">
+            <conditionExpression xsi:type="tFormalExpression">${balanceOk == false}</conditionExpression>
+        </sequenceFlow>
+
+        <!-- User Task: Manager Approval -->
+        <userTask id="managerApproval"
+                  name="Manager Approval"
+                  flowable:candidateGroups="managers"/>
+
+        <sequenceFlow id="flow3" sourceRef="managerApproval" targetRef="managerDecision"/>
+
+        <!-- Gateway: Manager Decision -->
+        <exclusiveGateway id="managerDecision" name="Manager Decision"/>
+
+        <sequenceFlow id="flowManagerApproved" sourceRef="managerDecision" targetRef="hrValidation">
+            <conditionExpression xsi:type="tFormalExpression">${approved == true}</conditionExpression>
+        </sequenceFlow>
+
+        <sequenceFlow id="flowManagerRejected" sourceRef="managerDecision" targetRef="rejectedEnd">
+            <conditionExpression xsi:type="tFormalExpression">${approved == false}</conditionExpression>
+        </sequenceFlow>
+
+        <!-- User Task: HR Validation -->
+        <userTask id="hrValidation"
+                  name="HR Validation"
+                  flowable:candidateGroups="hr"/>
+
+        <sequenceFlow id="flow4" sourceRef="hrValidation" targetRef="hrDecision"/>
+
+        <!-- Gateway: HR Decision -->
+        <exclusiveGateway id="hrDecision" name="HR Decision"/>
+
+        <sequenceFlow id="flowHrApproved" sourceRef="hrDecision" targetRef="deductBalance">
+            <conditionExpression xsi:type="tFormalExpression">${approved == true}</conditionExpression>
+        </sequenceFlow>
+
+        <sequenceFlow id="flowHrRejected" sourceRef="hrDecision" targetRef="rejectedEnd">
+            <conditionExpression xsi:type="tFormalExpression">${approved == false}</conditionExpression>
+        </sequenceFlow>
+
+        <!-- Service Task: Deduct Balance -->
+        <serviceTask id="deductBalance"
+                     name="Deduct Balance"
+                     flowable:delegateExpression="${balanceDeductDelegate}"/>
+
+        <sequenceFlow id="flow5" sourceRef="deductBalance" targetRef="approvedEnd"/>
+
+        <!-- End Events -->
+        <endEvent id="approvedEnd" name="Approved"/>
+        <endEvent id="rejectedEnd" name="Rejected"/>
+
+    </process>
+
+</definitions>

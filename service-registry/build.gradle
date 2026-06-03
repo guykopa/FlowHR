@@ -1,0 +1,21 @@
+plugins {
+    id 'org.springframework.boot'
+    id 'com.google.cloud.tools.jib'
+}
+
+jib {
+    from.image = 'eclipse-temurin:21-jre-alpine'
+    to {
+        image = 'ghcr.io/guykopa/flowhrs/service-registry'
+        tags = ['latest']
+    }
+    container {
+        ports = ['8761']
+        jvmFlags = ['-XX:+UseContainerSupport', '-XX:MaxRAMPercentage=75.0']
+    }
+}
+
+dependencies {
+    implementation 'org.springframework.cloud:spring-cloud-starter-netflix-eureka-server'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+}
